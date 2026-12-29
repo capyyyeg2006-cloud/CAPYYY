@@ -1,8 +1,7 @@
 const phone = '201043646643';
-const orderEmail = 'shadyibrahimmohamed2006@gmail.com';
+const orderEmail = 'capyyy.eg2006@gmail.com';
 const unitPrice = 300;
 const cart = [];
-
 const $ = (id) => document.getElementById(id);
 const toast = $('toast');
 const cartDrawer = $('cartDrawer');
