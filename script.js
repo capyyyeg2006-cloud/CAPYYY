@@ -33,6 +33,36 @@ async function sendEmail(templateId, params) {
   }
 }
 
+// Every order is also added as a row in the "CAPYYY Orders Sheet" Google Sheet,
+// through the "CAPYYY Orders" Google Form in the CAPYYY account.
+const ORDER_SHEET = {
+  url: 'https://docs.google.com/forms/d/e/1FAIpQLScQw7ageI9KYJsuLgC2_itMqKnP7kXh6m2_rI9SKKxjFpPQXw/formResponse',
+  fields: {
+    order: 'entry.1721461814',
+    name: 'entry.1226012757',
+    phone: 'entry.412909412',
+    email: 'entry.1913954259',
+    items: 'entry.2042459818',
+    quantity: 'entry.290360025',
+    products: 'entry.289301106',
+    shipping: 'entry.518037124',
+    total: 'entry.381367186',
+    governorate: 'entry.1701070490',
+    address: 'entry.2021926802',
+    payment: 'entry.187426760',
+    notes: 'entry.1308881518',
+    sentBy: 'entry.1609328442'
+  }
+};
+
+// The sheet is a copy of the order, so a problem here must not stop the order.
+function addToSheet(row) {
+  const body = new URLSearchParams();
+  Object.entries(ORDER_SHEET.fields).forEach(([key, entry]) => body.append(entry, String(row[key] ?? '')));
+  return fetch(ORDER_SHEET.url, { method: 'POST', mode: 'no-cors', keepalive: true, body })
+    .catch((error) => console.error('CAPYYY sheet error:', error));
+}
+
 const unitPrice = 300;
 const cart = [];
 const $ = (id) => document.getElementById(id);
@@ -312,6 +342,24 @@ Notes: ${data.get('notes') || 'None'}`;
       // Open directly from the customer's click so browsers do not block it.
       window.open(whatsappUrl, '_blank');
     }
+
+    addToSheet({
+      order: ref,
+      name: customerName,
+      // Spaces keep the first 0 of the number in the sheet.
+      phone: String(data.get('customerPhone')).replace(/^(\d{4})(\d{3})(\d{4})$/, '$1 $2 $3'),
+      email: customerEmail,
+      items: cart.map((item) => `${item.qty} x ${item.name}`).join('\n'),
+      quantity: cart.reduce((sum, item) => sum + item.qty, 0),
+      products,
+      shipping: ship === 0 ? 'To be confirmed' : ship,
+      total: products + ship,
+      governorate: data.get('governorate'),
+      address: [data.get('building'), data.get('address'), data.get('area')].join(', '),
+      payment: data.get('payment'),
+      notes: data.get('notes'),
+      sentBy: emailed ? 'Email' : 'WhatsApp (check chat)'
+    });
 
     if (emailed && customerEmail) {
       const summary =
