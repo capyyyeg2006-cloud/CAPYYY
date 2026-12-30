@@ -1,16 +1,18 @@
 const phone = '201043646643';
 const orderEmail = 'capyyy.eg2006@gmail.com';
 
-// EmailJS: paste your 3 values from emailjs.com here.
+// EmailJS values from emailjs.com.
+// templateId emails the order to us; customerTemplateId emails the customer.
 // While they are empty, orders go through WhatsApp only.
 const EMAILJS = {
   serviceId: 'capyyy',
   templateId: 'template_kdzy3yd',
+  customerTemplateId: 'template_vcqlnrt',
   publicKey: 'B_mIUm6xfpFIIU3i5'
 };
 const emailReady = Boolean(EMAILJS.serviceId && EMAILJS.templateId && EMAILJS.publicKey);
 
-async function sendOrderEmail(params) {
+async function sendEmail(templateId, params) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 15000);
   try {
@@ -20,7 +22,7 @@ async function sendOrderEmail(params) {
       signal: controller.signal,
       body: JSON.stringify({
         service_id: EMAILJS.serviceId,
-        template_id: EMAILJS.templateId,
+        template_id: templateId,
         user_id: EMAILJS.publicKey,
         template_params: params
       })
@@ -240,6 +242,13 @@ async function handleOrder(e) {
       }
     }
 
+    const emailField = checkoutForm.elements.namedItem('email');
+    const customerEmail = emailField.value.trim();
+    if (customerEmail && !/^[^\s@,;]+@[^\s@,;]+\.[^\s@,;]{2,}$/.test(customerEmail)) {
+      emailField.classList.add('invalid');
+      if (!problem) problem = { field: emailField, text: 'Check your email, or leave it empty' };
+    }
+
     if (problem) {
       showToast(problem.text);
       problem.field.scrollIntoView({ behavior: 'smooth', block: 'center' });
@@ -271,6 +280,7 @@ TOTAL: ${totalText}
 CUSTOMER DETAILS
 Name: ${customerName}
 Phone: ${data.get('customerPhone')}
+Email: ${customerEmail || 'None'}
 Governorate: ${data.get('governorate')}
 Area: ${data.get('area')}
 Full Address: ${data.get('address')}
@@ -286,7 +296,7 @@ Notes: ${data.get('notes') || 'None'}`;
     if (emailReady) {
       submitButton.textContent = 'Sending order…';
       try {
-        await sendOrderEmail({
+        await sendEmail(EMAILJS.templateId, {
           to_email: orderEmail,
           order_ref: ref,
           customer_name: customerName,
@@ -303,8 +313,29 @@ Notes: ${data.get('notes') || 'None'}`;
       window.open(whatsappUrl, '_blank');
     }
 
+    if (emailed && customerEmail) {
+      const summary =
+`${itemsText}
+
+Shipping (${data.get('governorate')}): ${shipText}
+Total: ${totalText}
+Payment: ${data.get('payment')}
+
+Delivery to: ${data.get('building')}, ${data.get('address')}, ${data.get('area')}, ${data.get('governorate')}`;
+      // EmailJS allows one email per second, so wait a little.
+      // The order is already placed, so a problem here must not stop it.
+      setTimeout(() => {
+        sendEmail(EMAILJS.customerTemplateId, {
+          email: customerEmail,
+          order_ref: ref,
+          customer_name: customerName,
+          summary
+        }).catch((error) => console.error('CAPYYY confirmation error:', error));
+      }, 1500);
+    }
+
     closeCheckout();
-    showThanks({ ref, name: customerName, totalText, whatsappUrl, emailed });
+    showThanks({ ref, name: customerName, totalText, whatsappUrl, emailed, customerEmail });
 
     // Keep the cart until the order has really been received.
     if (emailed) {
@@ -327,12 +358,12 @@ if (emailReady) {
   document.querySelector('.checkout-note').textContent = 'Your order is sent to us directly. We will contact you to confirm it.';
 }
 
-function showThanks({ ref, name, totalText, whatsappUrl, emailed }) {
+function showThanks({ ref, name, totalText, whatsappUrl, emailed, customerEmail }) {
   const first = String(name).trim().split(' ')[0];
   $('thanksIcon').textContent = emailed ? '✓' : '!';
   $('thanksTitle').textContent = emailed ? `Thank you, ${first}!` : `One last step, ${first}`;
   $('thanksText').textContent = emailed
-    ? 'We received your order. We will contact you soon to confirm it.'
+    ? `We received your order. We will contact you soon to confirm it.${customerEmail ? ' A confirmation is on its way to your email. Check spam too.' : ''}`
     : 'Your order is not placed yet. Open WhatsApp and tap Send to place it.';
   $('thanksRef').textContent = `Order ${ref} · ${totalText}`;
   const wa = $('thanksWhatsapp');
