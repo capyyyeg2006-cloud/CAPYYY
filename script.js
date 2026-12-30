@@ -1,5 +1,36 @@
 const phone = '201043646643';
 const orderEmail = 'capyyy.eg2006@gmail.com';
+
+// EmailJS: paste your 3 values from emailjs.com here.
+// While they are empty, orders go through WhatsApp only.
+const EMAILJS = {
+  serviceId: '',
+  templateId: '',
+  publicKey: ''
+};
+const emailReady = Boolean(EMAILJS.serviceId && EMAILJS.templateId && EMAILJS.publicKey);
+
+async function sendOrderEmail(params) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 15000);
+  try {
+    const res = await fetch('https://api.emailjs.com/api/v1.0/email/send', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      signal: controller.signal,
+      body: JSON.stringify({
+        service_id: EMAILJS.serviceId,
+        template_id: EMAILJS.templateId,
+        user_id: EMAILJS.publicKey,
+        template_params: params
+      })
+    });
+    if (!res.ok) throw new Error(`EmailJS ${res.status}: ${await res.text()}`);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 const unitPrice = 300;
 const cart = [];
 const $ = (id) => document.getElementById(id);
@@ -134,8 +165,12 @@ checkoutModal.addEventListener('click', (e) => {
   if (e.target === checkoutModal) closeCheckout();
 });
 
-function handleOrder(e) {
-  if (e) e.preventDefault();
+let sending = false;
+
+async function handleOrder(e) {
+  e.preventDefault();
+  if (sending) return;
+  const submitButton = checkoutForm.querySelector('.send-order');
 
   try {
     if (!cart.length) {
@@ -169,8 +204,7 @@ function handleOrder(e) {
         value = value
           .replace(/[٠-٩]/g, (d) => '٠١٢٣٤٥٦٧٨٩'.indexOf(d))
           .replace(/[\s\-()]/g, '')
-          .replace(/^\+?20(?=1)/, '')
-          .replace(/^0020(?=1)/, '');
+          .replace(/^(\+|00)?20(?=1)/, '0');
         field.value = value;
         bad = !/^01[0125][0-9]{8}$/.test(value);
         hint = 'must be 11 digits, like 01012345678';
@@ -221,41 +255,65 @@ Payment Method: ${data.get('payment')}
 Notes: ${data.get('notes') || 'None'}`;
 
     const whatsappUrl = `https://wa.me/${phone}?text=${encodeURIComponent(orderDetails)}`;
-    const submitButton = checkoutForm.querySelector('.send-order');
+    sending = true;
     submitButton.disabled = true;
-    submitButton.textContent = 'Opening WhatsApp…';
-    showToast('Opening WhatsApp… If it does not open, allow pop-ups or try again.');
 
-    // Open directly from the customer's click to avoid browsers blocking the action.
-    const waWindow = window.open(whatsappUrl, '_blank');
-    if (!waWindow) {
-      window.location.assign(whatsappUrl);
+    let emailed = false;
+    if (emailReady) {
+      submitButton.textContent = 'Sending order…';
+      try {
+        await sendOrderEmail({
+          to_email: orderEmail,
+          order_ref: ref,
+          customer_name: customerName,
+          customer_phone: data.get('customerPhone'),
+          total: totalText,
+          message: orderDetails
+        });
+        emailed = true;
+      } catch (error) {
+        console.error('CAPYYY email error:', error);
+      }
+    } else {
+      // Open directly from the customer's click so browsers do not block it.
+      window.open(whatsappUrl, '_blank');
+    }
+
+    closeCheckout();
+    showThanks({ ref, name: customerName, totalText, whatsappUrl, emailed });
+
+    // Keep the cart until the order has really been received.
+    if (emailed) {
+      cart.length = 0;
+      checkoutForm.reset();
+      renderCart();
     }
   } catch (error) {
-    const submitButton = checkoutForm.querySelector('.send-order');
-    if (submitButton) {
-      submitButton.disabled = false;
-      submitButton.textContent = 'Send order';
-    }
     showToast('Something went wrong. Please refresh the page and try again.');
     console.error('CAPYYY order error:', error);
+  } finally {
+    sending = false;
+    submitButton.disabled = false;
+    submitButton.textContent = 'Send order';
   }
 }
 
-// Handle both a normal button click and Enter-key form submission.
-checkoutForm.querySelector('.send-order').addEventListener('click', handleOrder);
 checkoutForm.addEventListener('submit', handleOrder);
+if (emailReady) {
+  document.querySelector('.checkout-note').textContent = 'Your order is sent to us directly. We will contact you to confirm it.';
+}
 
-function showThanks({ ref, name, totalText, whatsappUrl }) {
+function showThanks({ ref, name, totalText, whatsappUrl, emailed }) {
   const first = String(name).trim().split(' ')[0];
-  $('thanksIcon').textContent = '✓';
-  $('thanksTitle').textContent = `Thank you, ${first}!`;
-  $('thanksText').textContent = 'Your order details are ready in WhatsApp. Tap Send there to place your order.';
+  $('thanksIcon').textContent = emailed ? '✓' : '!';
+  $('thanksTitle').textContent = emailed ? `Thank you, ${first}!` : `One last step, ${first}`;
+  $('thanksText').textContent = emailed
+    ? 'We received your order. We will contact you soon to confirm it.'
+    : 'Your order is not placed yet. Open WhatsApp and tap Send to place it.';
   $('thanksRef').textContent = `Order ${ref} · ${totalText}`;
   const wa = $('thanksWhatsapp');
   wa.href = whatsappUrl;
-  wa.removeAttribute('target');
-  wa.textContent = 'WhatsApp did not open? Tap here';
+  wa.textContent = emailed ? 'Message us on WhatsApp' : 'Send order on WhatsApp';
   wa.classList.add('primary-wa');
   $('thanksModal').classList.add('show');
   document.body.classList.add('no-scroll');
