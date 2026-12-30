@@ -50,7 +50,7 @@ function showToast(message) {
   toast.textContent = message;
   toast.classList.add('show');
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => toast.classList.remove('show'), 6000);
+  toastTimer = setTimeout(() => toast.classList.remove('show'), 4000);
 }
 
 const productsTotal = () => cart.reduce((s, i) => s + i.qty * unitPrice, 0);
@@ -175,6 +175,7 @@ $('checkoutButton').addEventListener('click', () => {
     return;
   }
   closeCart();
+  toast.classList.remove('show');
   renderSummary();
   checkoutModal.classList.add('show');
   document.body.classList.add('no-scroll');
