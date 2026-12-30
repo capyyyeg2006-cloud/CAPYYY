@@ -6,7 +6,7 @@ const orderEmail = 'capyyy.eg2006@gmail.com';
 const EMAILJS = {
   serviceId: 'capyyy',
   templateId: 'template_kdzy3yd',
-  publicKey: ''
+  publicKey: 'B_mIUm6xfpFIIU3i5'
 };
 const emailReady = Boolean(EMAILJS.serviceId && EMAILJS.templateId && EMAILJS.publicKey);
 
@@ -91,7 +91,27 @@ function closeCart() {
   if (!checkoutModal.classList.contains('show')) document.body.classList.remove('no-scroll');
 }
 
+// Remember the cart if the customer refreshes or comes back later.
+const CART_KEY = 'capyyy-cart';
+function saveCart() {
+  try {
+    localStorage.setItem(CART_KEY, JSON.stringify(cart.map(({ color, qty }) => ({ color, qty }))));
+  } catch (error) { /* storage is blocked: the cart still works */ }
+}
+function loadCart() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(CART_KEY)) || [];
+    document.querySelectorAll('.product-card').forEach((card) => {
+      const { name, color } = card.dataset;
+      const item = saved.find((i) => i.color === color);
+      const qty = item ? Math.floor(Number(item.qty)) : 0;
+      if (qty > 0) cart.push({ name, color, image: card.querySelector('img').getAttribute('src'), qty });
+    });
+  } catch (error) { /* ignore a broken saved cart */ }
+}
+
 function renderCart() {
+  saveCart();
   const totalQty = cart.reduce((sum, item) => sum + item.qty, 0);
   cartCount.textContent = totalQty;
   cartTotal.textContent = `${productsTotal()} EGP`;
@@ -177,6 +197,9 @@ async function handleOrder(e) {
       showToast('Your cart is empty. Add a cap first.');
       return;
     }
+
+    // Hidden field: people never see it, only spam bots fill it.
+    if (checkoutForm.elements.namedItem('website').value) return;
 
     const labels = {
       name: 'Full name',
@@ -327,4 +350,12 @@ $('closeThanks').addEventListener('click', () => {
 checkoutForm.addEventListener('input', (e) => e.target.classList.remove('invalid'));
 checkoutForm.addEventListener('change', (e) => e.target.classList.remove('invalid'));
 
+document.addEventListener('keydown', (e) => {
+  if (e.key !== 'Escape') return;
+  closeCheckout();
+  closeCart();
+  $('thanksModal').classList.remove('show');
+});
+
+loadCart();
 renderCart();
