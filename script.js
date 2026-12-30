@@ -4,8 +4,8 @@ const orderEmail = 'capyyy.eg2006@gmail.com';
 // EmailJS: paste your 3 values from emailjs.com here.
 // While they are empty, orders go through WhatsApp only.
 const EMAILJS = {
-  serviceId: '',
-  templateId: '',
+  serviceId: 'capyyy',
+  templateId: 'template_kdzy3yd',
   publicKey: ''
 };
 const emailReady = Boolean(EMAILJS.serviceId && EMAILJS.templateId && EMAILJS.publicKey);
